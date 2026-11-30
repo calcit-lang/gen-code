@@ -151,7 +151,9 @@
                     hint-fn $ Fn $ -> respo.schema/Element
                     swap! *renders inc
                     div $ {}
-                  plugin $ %:: GenCodePluginData :plugin render-node ([] :drafter) initial-state
+                  plugin $ assert-type
+                    GenCodePluginData :plugin render-node ([] :drafter) initial-state
+                    , GenCodePluginData
                   node $ .render plugin
                 assert=
                   div $ {}
@@ -167,10 +169,12 @@
             %{} 'TestEntry (:name |nominal-reset)
               :code $ quote $ let
                   captured $ ref $ gen-code.schema/GenCodeOp :states ([] :initial) initial-state
-                  plugin $ %:: GenCodePluginData :plugin
-                    fn () $ div $ {}
-                    [] :drafter
-                    , initial-state
+                  plugin $ assert-type
+                    GenCodePluginData :plugin
+                      fn () $ div $ {}
+                      [] :drafter
+                      , initial-state
+                    , GenCodePluginData
                 .reset-state-with plugin $ fn (op)
                   hint-fn $ Fn schema/GenCodeOp $ -> Unit
                   reset! captured op
@@ -404,9 +408,7 @@
                             Fn HostOp $ -> Unit
                             -> Unit
                           d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
-                            assoc state :query $ let
-                                value $ :value e
-                              if (nil? value) | $ decode-map-as value String
+                            assoc state :query $ decode-map-as (schema/read-open-field-or e :value |) String
                           , &unit
                         :on-keydown $ fn (e d!)
                           hint-fn $ Fn respo.schema/RespoEvent
@@ -613,7 +615,7 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if (nil? build-errors)
+            if (js-nullish? build-errors)
               do (remove-watch! *reel :changes) (clear-cache!)
                 add-watch! *reel :changes $ fn (reel prev)
                   hint-fn $ Fn (typed/State schema/GenCodeOp gen-code.types/StoreData) (typed/State schema/GenCodeOp gen-code.types/StoreData) (-> Unit)
@@ -723,6 +725,7 @@
           :schema $ quote $ Fn Input
             -> $ Option GenCodeOp
             :generics Input
+            :open :decode
           :tests $ []
             %{} 'TestEntry (:name |keeps-nominal-and-legacy-draft-operations)
               :code $ quote $ let
@@ -775,7 +778,7 @@
                 if (struct? raw) (&struct:to-map raw) raw
                 , GenCodeState
           :examples $ []
-          :schema $ quote $ Fn Input (-> GenCodeState) (:generics Input)
+          :schema $ quote $ Fn Input (-> GenCodeState) (:generics Input) (:open :decode)
         'read-open-field-or $ %{} 'CodeEntry
           :doc "|Read an open Map/Struct field; missing and nil values use the fallback, while false and Option payloads remain unchanged."
           :code $ quote $ defn read-open-field-or (value field fallback)
@@ -786,7 +789,7 @@
                   if (nil? found) fallback found
                 (:none) fallback
           :examples $ []
-          :schema $ quote $ Fn Raw Tag Fallback (-> Dynamic) (:generics Raw Fallback) (:features :js-ffi)
+          :schema $ quote $ Fn Raw Tag Fallback (-> Dynamic) (:generics Raw Fallback) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |present-and-missing-store)
             :code $ quote $ let
                 expected store
@@ -844,6 +847,7 @@
             -> $ Option gen-code.types/StoreData
             :generics Input
             :features :js-ffi
+            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |classifies-archive-shape)
             :code $ quote $ do
               assert= (Some store)
@@ -949,7 +953,7 @@
                     Map Tag Dynamic
               (:hydrate-storage data) data
           :examples $ []
-          :schema $ quote $ Fn gen-code.types/StoreData gen-code.schema/GenCodeOp String Number (-> gen-code.types/StoreData) (:features :js-ffi)
+          :schema $ quote $ Fn gen-code.types/StoreData gen-code.schema/GenCodeOp String Number (-> gen-code.types/StoreData) (:features :js-ffi) (:open :reflect)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns gen-code.updater
           :require $ respo.cursor :refer $ update-state-tree update-state-tree-merge
