@@ -6,6 +6,10 @@ Demo: https://repo.calcit-lang.org/gen-code/
 
 Demo 仍兼容包含 Map 类型 `:states` 的旧 Map 和 `StoreData` 存档。缺少 `:states` 或其值不是 Map 的存档不再作为空状态加载。若已存数据能解析但不是可恢复的结构，页面会提示错误并停止自动保存，保留原始存档供检查；不会静默用空状态覆盖它。供其他调用方使用的 `normalize-store-data` 仍保留原有回退行为，`try-normalize-store-data` 可用于显式区分恢复失败。
 
+## 0.0.35 候选
+
+配套正式 Calcit / `@calcit/procs` 0.57.0、UI 0.16.12、Respo 0.20.7、JS-FFI 0.2.34 和 Reel 0.11.17。升级时统一依赖、重新安装并生成 JS；插件事件与存档合同保持。
+
 ## 0.0.34 候选
 
 使用者需统一 Calcit CLI 和 `@calcit/procs` **0.53.0**，配对正式
