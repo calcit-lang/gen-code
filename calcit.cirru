@@ -203,10 +203,10 @@
               (:none) &unit
             emit-patch! $ {} (:answer |) (:loading? true)
             let
-                sdk-result $ js-await $ send-genai-stream!
+                sdk-result $ calcit.js/js-await $ send-genai-stream!
                   .unwrap $ deref *ai-chat
                   , prompt-text
-              js-await $ consume-genai-stream! sdk-result $ fn (chunk-option)
+              calcit.js/js-await $ consume-genai-stream! sdk-result $ fn (chunk-option)
                 hint-fn $ Fn (Option JsObject) (-> Unit) (:features :js-ffi)
                 match chunk-option
                   (:some chunk)
@@ -233,7 +233,7 @@
                 :done? true
                 :code $ try
                   decode-map-as
-                    writeCirruCode $ js-array $ js/JSON.parse (deref *text)
+                    writeCirruCode $ calcit.js/js-array $ js/JSON.parse (deref *text)
                     , String
                   fn (err)
                     hint-fn $ Fn Dynamic (-> String) (:features :js-ffi)
@@ -257,7 +257,7 @@
                       browser/prompt! $ str |Required |gemini-key |in |localStorage
                       , |
                   if (blank? v)
-                    raise $ new js/Error "|key is empty"
+                    raise $ calcit.js/new js/Error "|key is empty"
                   browser/storage-set! |gemini-key v
                   , v
                 , key
@@ -283,7 +283,7 @@
                 model $ pick-model variant
                 doc-content $ str (include-file! |declare-task.md) sep (include-file! |format-guide.md) sep (include-file! |calcit-lang.md) sep $ include-file! |respo.md
                 ai $ js-cast
-                  new GoogleGenAI $ js-object $ :apiKey (get-gemini-key!)
+                  calcit.js/new GoogleGenAI $ js-object $ :apiKey (get-gemini-key!)
                   , GenAIClientHost
               js-cast
                 .!create (.-chats ai)
@@ -292,15 +292,15 @@
                       :httpOptions $ js-object $ :baseUrl
                         .unwrap-or (get-env |gemini-host) |https://ja.chenyong.life
                       :responseMimeType |application/json
-                    :history $ js-array $ js-object (:role |model)
-                      :parts $ js-array $ js-object (:text doc-content)
+                    :history $ calcit.js/js-array $ js-object (:role |model)
+                      :parts $ calcit.js/js-array $ js-object (:text doc-content)
                 , GenAIChatHost
             , &unit
           :examples $ []
           :schema $ quote $ Fn Tag (-> Unit) (:features :io :js-ffi :state)
         'new-abort-controller! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn new-abort-controller! ()
-            js-cast (new js/AbortController) AbortControllerHost
+            js-cast (calcit.js/new js/AbortController) AbortControllerHost
           :examples $ []
           :schema $ quote $ Fn (-> AbortControllerHost) (:features :js-ffi)
         'pick-model $ %{} 'CodeEntry (:doc |)
@@ -333,7 +333,7 @@
                 pending $ send-genai-request! chat prompt-text abort
               reset! *abort-control $ Some abort
               if (js-nullish? pending) (raise "|GenAI stream response is nullish")
-                js-cast (js-await pending) GenAIStreamHost
+                js-cast (calcit.js/js-await pending) GenAIStreamHost
           :examples $ []
           :schema $ quote $ Fn GenAIChatHost String (-> GenAIStreamHost) (:features :io :js-ffi :state) (:async)
         'sep $ %{} 'CodeEntry (:doc |)
@@ -428,7 +428,7 @@
                                   *text $ ref |
                                   send-patch! $ patch-dispatch state $ wire-dispatch d!
                                 try
-                                  js-await $ call-genai-msg! :gemini (:query state) send-patch! *text
+                                  calcit.js/js-await $ call-genai-msg! :gemini (:query state) send-patch! *text
                                   fn (e)
                                     send-patch! $ {}
                                       :answer $ str @*text &newline &newline $ str "|Failed to load: " e
@@ -479,7 +479,7 @@
                                     *text $ ref |
                                     emit! $ wire-dispatch d!
                                   try
-                                    js-await $ call-genai-msg! :gemini (:query state)
+                                    calcit.js/js-await $ call-genai-msg! :gemini (:query state)
                                       patch-dispatch (assoc state :code |) emit!
                                       , *text
                                     fn (e)
@@ -562,7 +562,7 @@
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? $ load-console-formatter!
+            if config/dev? $ calcit.js/load-console-formatter!
             match
               browser/storage-get $ .unwrap-or (get config/site :storage-key) |workflow
               (:some raw)
@@ -883,7 +883,7 @@
               -> Unit
               :features :js-ffi
               :async
-            js-await $ js-for-await stream $ fn (chunk)
+            calcit.js/js-await $ calcit.js/js-for-await stream $ fn (chunk)
               hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :js-ffi)
               match (js-nullish->option chunk)
                 (:some value)
