@@ -104,7 +104,7 @@ delete globalThis.document;
 const field = (value, name) => c.option_$o_unwrap(c.get(value, c.to_tag(name)));
 const toArr = (xs) => c.listToArray(xs);
 const renderPlugin = (p) => p.fields[0]();
-const unbox = (v) => (v && typeof v === "object" && "value" in v && v.__any ? v.value : v);
+const unbox = (v) => (v && typeof v === "object" && v.__kind === "any" ? v.value : v);
 const enumFields = (e) => e.fields ?? e.extra ?? [];
 const before = c.deref(_$s_reel);
 const cursorKeys = [c.to_tag("drafter"), "nested", 7];
