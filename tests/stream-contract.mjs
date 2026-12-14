@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
-import { invoke_method } from "@calcit/procs";
 import { consume_genai_stream_$x_, read_genai_chunk } from "../js-out/gen-code.stream.mjs";
 import * as c from "../js-out/calcit.core.mjs";
 import { event__GT_edn } from "../js-out/respo.util.format.mjs";
 import { _$s_abort_control, _$s_ai_chat, initial_state, new_abort_controller_$x_, use_gen_code, use_gen_code_with_dispatch } from "../js-out/gen-code.core.mjs";
 
 const unwrapChunk = (chunkOption) =>
-  invoke_method("none?", chunkOption) ? null : invoke_method("unwrap", chunkOption);
+  c.option_$o_none_$q_(chunkOption) ? null : c.option_$o_unwrap(chunkOption);
 
 // The SDK may expose text as an own or inherited property, or omit it.
 assert.equal(read_genai_chunk({ text: "hello" }), "hello");
@@ -102,7 +101,11 @@ const { GenCodeOp, decode_gen_code_op } = await import("../js-out/gen-code.schem
 const { Control } = await import("../js-out/reel.typed.mjs");
 uiImport.deregister();
 delete globalThis.document;
-const field = (value, name) => invoke_method("unwrap", c.get(value, c.to_tag(name)));
+const field = (value, name) => c.option_$o_unwrap(c.get(value, c.to_tag(name)));
+const toArr = (xs) => c.listToArray(xs);
+const renderPlugin = (p) => p.fields[0]();
+const unbox = (v) => (v && typeof v === "object" && v.__kind === "any" ? v.value : v);
+const enumFields = (e) => e.fields ?? e.extra ?? [];
 const before = c.deref(_$s_reel);
 const cursorKeys = [c.to_tag("drafter"), "nested", 7];
 const cursor = c._$L_(...cursorKeys);
@@ -118,12 +121,12 @@ const fakeChat = {
 };
 function findElement(element, matches) {
   if (matches(element)) return element;
-  for (const pair of field(element, "children").toArray()) {
+  for (const pair of toArr(field(element, "children"))) {
     const node = field(pair, "node");
-    if (invoke_method("none?", node)) continue;
-    const child = invoke_method("unwrap", node);
-    if (child.tag === c.to_tag("element")) {
-      const found = findElement(child.extra[0], matches);
+    if (c.option_$o_none_$q_(node)) continue;
+    const child = c.option_$o_unwrap(node);
+    if (c._$n_enum_$o_nth(child, 0) === c.to_tag("element")) {
+      const found = findElement(enumFields(child)[0], matches);
       if (found) return found;
     }
   }
@@ -133,9 +136,12 @@ const plugin = use_gen_code(
   () => "",
   () => {},
 );
-const rendered = invoke_method("render", plugin);
-const run = findElement(rendered, element => field(element, "attrs").toArray().some(
-  attr => attr.get(0) === c.to_tag("inner-text") && attr.get(1) === "Run",
+const rendered = renderPlugin(plugin);
+const run = findElement(rendered, element => toArr(field(element, "attrs")).some(
+  attr => {
+    const [k, v] = toArr(attr);
+    return k === c.to_tag("inner-text") && v === "Run";
+  },
 ));
 const textarea = findElement(rendered, element => field(element, "name") === c.to_tag("textarea"));
 assert.ok(run && textarea);
@@ -143,43 +149,42 @@ const keydown = field(field(textarea, "event"), "keydown");
 const enter = { type: "keydown", key: "Enter", code: "Enter", keyCode: 13 };
 try {
   c.reset_$x_(_$s_ai_chat, c._PCT__$o__$o_(c.Option, c.to_tag("some"), fakeChat));
-  await field(field(run, "event"), "click")(null, op => { patches.push(op); });
-  const emit = op => { keyboardPatches.push(op); };
+  await field(field(run, "event"), "click")(null, op => { patches.push(unbox(op)); });
+  const emit = op => { keyboardPatches.push(unbox(op)); };
   await keydown(event__GT_edn({ ...enter, metaKey: false }), emit);
   assert.deepEqual(keyboardPatches, []);
   await keydown(event__GT_edn({ ...enter, metaKey: true }), emit);
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.match(field(keyboardPatches.at(-1).extra[2], "code"), /println.*offline/);
+  assert.match(field(enumFields(keyboardPatches.at(-1))[2], "code"), /println.*offline/);
 } finally {
   c.reset_$x_(_$s_ai_chat, originalChat);
   c.reset_$x_(_$s_abort_control, originalAbort);
 }
 assert.ok(patches.length > 0);
 for (const op of [...patches, ...keyboardPatches]) {
-  assert.ok(invoke_method("none?", c.enum_definition(op)));
-  assert.equal(op.tag, c.to_tag("states-merge"));
-  assert.ok(c._$n__$e_(op.extra[0], cursor));
-  assert.ok(c._$n__$e_(op.extra[1], initial_state));
+  assert.equal(c._$n_enum_$o_nth(op, 0), c.to_tag("states-merge"));
+  assert.ok(c._$n__$e_(enumFields(op)[0], cursor));
+  assert.ok(c._$n__$e_(enumFields(op)[1], initial_state));
 }
-const initialPatch = patches[0].extra[2];
+const initialPatch = enumFields(patches[0])[2];
 assert.equal(field(initialPatch, "answer"), "");
 assert.equal(field(initialPatch, "loading?"), true);
-const finalPatch = patches.at(-1).extra[2];
+const finalPatch = enumFields(patches.at(-1))[2];
 assert.equal(field(finalPatch, "done?"), true);
 assert.equal(field(finalPatch, "loading?"), false);
 assert.match(field(finalPatch, "code"), /println.*offline/);
 
 const changes = c._$n__$M_(c.to_tag("query"), "dispatch 合成提示 🐈", c.to_tag("loading?"), true);
 const legacyDraft = c._$n__$M_(c.to_tag("query"), "旧草稿", c.to_tag("loading?"), false);
-const decodedDraft = invoke_method("unwrap", decode_gen_code_op(
+const decodedDraft = c.option_$o_unwrap(decode_gen_code_op(
   c._$o__$o_(c.to_tag("states"), cursor, legacyDraft),
 ));
-assert.equal(invoke_method("unwrap", c.enum_definition(decodedDraft)), GenCodeOp);
-assert.ok(c._$n__$e_(decodedDraft.extra[1], legacyDraft));
-assert.ok(invoke_method("none?", decode_gen_code_op(
+assert.equal(decodedDraft.__enum, GenCodeOp.name);
+assert.ok(c._$n__$e_(enumFields(decodedDraft)[1], legacyDraft));
+assert.ok(c.option_$o_none_$q_(decode_gen_code_op(
   c._$o__$o_(c.to_tag("states"), cursor, 42),
 )));
-assert.ok(invoke_method("none?", decode_gen_code_op(
+assert.ok(c.option_$o_none_$q_(decode_gen_code_op(
   c._$o__$o_(c.to_tag("states-merge"), c._$L_(true), initial_state, changes),
 )));
 const typedPlugin = use_gen_code_with_dispatch(
@@ -188,18 +193,21 @@ const typedPlugin = use_gen_code_with_dispatch(
   () => {},
   op => op,
 );
-const take = findElement(invoke_method("render", typedPlugin), element =>
-  field(element, "attrs").toArray().some(
-    attr => attr.get(0) === c.to_tag("inner-text") && attr.get(1) === "Take",
+const take = findElement(renderPlugin(typedPlugin), element =>
+  toArr(field(element, "attrs")).some(
+    attr => {
+      const [k, v] = toArr(attr);
+      return k === c.to_tag("inner-text") && v === "Take";
+    },
   ),
 );
 assert.ok(take);
 let takeOperation;
 field(field(take, "event"), "click")(null, op => { takeOperation = op; });
-assert.equal(invoke_method("unwrap", c.enum_definition(takeOperation)), GenCodeOp);
-assert.equal(takeOperation.tag, c.to_tag("states"));
-assert.ok(c._$n__$e_(takeOperation.extra[0], cursor));
-assert.match(field(takeOperation.extra[1], "query"), /typed host hint/);
+assert.equal(takeOperation.__enum, GenCodeOp.name);
+assert.equal(c._$n_enum_$o_nth(takeOperation, 0), c.to_tag("states"));
+assert.ok(c._$n__$e_(enumFields(takeOperation)[0], cursor));
+assert.match(field(enumFields(takeOperation)[1], "query"), /typed host hint/);
 
 const expectedOp = c._PCT__$o__$o_(
   GenCodeOp,
@@ -208,15 +216,15 @@ const expectedOp = c._PCT__$o__$o_(
 dispatch_$x_(expectedOp);
 const recorded = c.deref(_$s_reel);
 const records = field(recorded, "records");
-assert.equal(invoke_method("len", records), invoke_method("len", field(before, "records")) + 1);
+assert.equal(c.count(records), c.count(field(before, "records")) + 1);
 const nested = cursorKeys.reduce(
-  (states, key) => invoke_method("unwrap", c.get(states, key)),
+  (states, key) => c.option_$o_unwrap(c.get(states, key)),
   field(field(recorded, "store"), "states"),
 );
 const state = field(nested, "data");
 assert.equal(field(state, "query"), "dispatch 合成提示 🐈");
 assert.equal(field(state, "loading?"), true);
-const record = invoke_method("unwrap", c.nth(records, invoke_method("len", records) - 1));
+const record = toArr(records)[c.count(records) - 1];
 assert.ok(c._$n__$e_(field(record, "op"), expectedOp));
 on_control_$x_(c._PCT__$o__$o_(Control, c.to_tag("toggle")));
 const controlled = c.deref(_$s_reel);

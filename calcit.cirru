@@ -76,11 +76,11 @@
                 render-node
             .reset-state $ fn (self d!)
               hint-fn $ Fn GenCodePluginData
-                Fn AnyEnum $ -> Unit
+                Fn Any $ -> Unit
                 -> Unit
               match self $
                 :plugin r cursor state
-                d! $ gen-code.schema/plugin-op-to-wire $ gen-code.schema/GenCodeOp :states cursor initial-state
+                d! $ any:box $ gen-code.schema/GenCodeOp :states cursor initial-state
             .reset-state-with $ fn (self emit!)
               hint-fn $ Fn GenCodePluginData
                 Fn schema/GenCodeOp $ -> Unit
@@ -125,7 +125,7 @@
           :code $ quote $ deftrait GenCodeActions
             .render $ Fn T (-> respo.schema/Element) (:generics T)
             .reset-state $ Fn T
-              Fn AnyEnum $ -> Unit
+              Fn Any $ -> Unit
               -> Unit
               :generics T
             .reset-state-with $ Fn T
@@ -146,7 +146,7 @@
             %{} 'TestEntry (:name |render-and-reset-contract)
               :code $ quote $ let
                   *renders $ ref 0
-                  *reset $ ref $ :: :states ([] :initial) initial-state
+                  *reset-cursor $ ref $ assert-type ([] :initial) (List respo.schema/CoordKey)
                   render-node $ fn ()
                     hint-fn $ Fn $ -> respo.schema/Element
                     swap! *renders inc
@@ -158,17 +158,20 @@
                 assert=
                   div $ {}
                   , node
-                .reset-state plugin $ fn (op)
-                  hint-fn $ Fn AnyEnum $ -> Unit
-                  reset! *reset op
+                .reset-state plugin $ fn (boxed)
+                  hint-fn $ Fn Any $ -> Unit
+                  match (any:downcast boxed schema/GenCodeOp)
+                    (:some op)
+                      match op
+                        (:states cursor _s) (reset! *reset-cursor cursor)
+                        _ &unit
+                    (:none) &unit
                   , &unit
                 assert= 1 @*renders
-                assert=
-                  :: :states ([] :drafter) initial-state
-                  , @*reset
+                assert= ([] :drafter) @*reset-cursor
             %{} 'TestEntry (:name |nominal-reset)
               :code $ quote $ let
-                  captured $ ref $ gen-code.schema/GenCodeOp :states ([] :initial) initial-state
+                  *captured-cursor $ ref $ assert-type ([] :initial) (List respo.schema/CoordKey)
                   plugin $ assert-type
                     GenCodePluginData :plugin
                       fn () $ div $ {}
@@ -177,11 +180,12 @@
                     , GenCodePluginData
                 .reset-state-with plugin $ fn (op)
                   hint-fn $ Fn schema/GenCodeOp $ -> Unit
-                  reset! captured op
+                  match op
+                    (:states cursor s)
+                      do (assert= initial-state s) (reset! *captured-cursor cursor)
+                    _ &unit
                   , &unit
-                assert=
-                  gen-code.schema/GenCodeOp :states ([] :drafter) initial-state
-                  , @captured
+                assert= ([] :drafter) @*captured-cursor
         'GenCodePluginData0 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def GenCodePluginData0 GenCodePluginData
           :examples $ []
@@ -227,18 +231,19 @@
                   :loading? true
                   :done? false
                 , &unit
-              emit-patch! $ {}
-                :answer $ deref *text
-                :loading? false
-                :done? true
-                :code $ try
-                  decode-map-as
-                    writeCirruCode $ calcit.js/js-array $ js/JSON.parse (deref *text)
-                    , String
-                  fn (err)
-                    hint-fn $ Fn Dynamic (-> String) (:features :js-ffi)
-                    js/console.error err
-                    str err
+              let
+                  generated-code $ match
+                    try-js $
+                      js-cast writeCirruCode $ Fn JsObject $ -> String
+                      calcit.js/js-array $ js/JSON.parse $ deref *text
+                    (:ok code) code
+                    (:err err)
+                      do (js/console.error err) err
+                emit-patch! $ {}
+                  :answer $ deref *text
+                  :loading? false
+                  :done? true
+                  :code generated-code
             , &unit
           :examples $ []
           :schema $ quote $ Fn Tag String
@@ -356,12 +361,15 @@
           :examples $ []
           :schema $ quote String
         'use-gen-code $ %{} 'CodeEntry (:doc "|this component can be used to integrate")
-          :code $ quote $ defn use-gen-code (states get-hint-code on-submit) (use-gen-code-with-dispatch states get-hint-code on-submit gen-code.schema/plugin-op-to-wire)
+          :code $ quote $ defn use-gen-code (states get-hint-code on-submit)
+            use-gen-code-with-dispatch states get-hint-code on-submit $ fn (op)
+              hint-fn $ Fn schema/GenCodeOp $ -> Any
+              any:box op
           :examples $ []
           :schema $ quote $ Fn StatesInput
             Fn $ -> String
             Fn String
-              Fn AnyEnum $ -> Unit
+              Fn Any $ -> Unit
               -> Unit
             -> GenCodePluginData
             :generics StatesInput
@@ -370,10 +378,15 @@
         'use-gen-code-with-dispatch $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn use-gen-code-with-dispatch (states get-hint-code on-submit encode-op)
             let
-                cursor $ decode-map-as
-                  schema/read-open-field-or states :cursor $ []
-                  List respo.schema/CoordKey
-                state $ schema/read-draft $ schema/read-open-field-or states :data initial-state
+                cursor $ match
+                  respo.cursor/get-state-at states $ [] :cursor
+                  (:some c)
+                    decode-map-as c $ List respo.schema/CoordKey
+                  (:none) ([])
+                state $ match
+                  respo.cursor/get-state-at states $ [] :data
+                  (:some d) (schema/read-draft d)
+                  (:none) initial-state
                 loading? $ :loading? state
                 wire-dispatch $ fn (dispatch!)
                   hint-fn $ Fn
@@ -408,7 +421,11 @@
                             Fn HostOp $ -> Unit
                             -> Unit
                           d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
-                            assoc state :query $ decode-map-as (schema/read-open-field-or e :value |) String
+                            assoc state :query $ decode-map-as
+                              .unwrap-or
+                                js-nullish->option $ :value e
+                                , |
+                              quote String
                           , &unit
                         :on-keydown $ fn (e d!)
                           hint-fn $ Fn respo.schema/RespoEvent
@@ -427,9 +444,10 @@
                               let
                                   *text $ ref |
                                   send-patch! $ patch-dispatch state $ wire-dispatch d!
-                                try
-                                  calcit.js/js-await $ call-genai-msg! :gemini (:query state) send-patch! *text
-                                  fn (e)
+                                match
+                                  try-js $ calcit.js/js-await $ call-genai-msg! :gemini (:query state) send-patch! *text
+                                  (:ok _) &unit
+                                  (:err e)
                                     send-patch! $ {}
                                       :answer $ str @*text &newline &newline $ str "|Failed to load: " e
                                       :loading? false
@@ -478,11 +496,12 @@
                                 let
                                     *text $ ref |
                                     emit! $ wire-dispatch d!
-                                  try
-                                    calcit.js/js-await $ call-genai-msg! :gemini (:query state)
+                                  match
+                                    try-js $ calcit.js/js-await $ call-genai-msg! :gemini (:query state)
                                       patch-dispatch (assoc state :code |) emit!
                                       , *text
-                                    fn (e)
+                                    (:ok _) &unit
+                                    (:err e)
                                       let
                                           send-patch! $ patch-dispatch state emit!
                                         send-patch! $ {}
@@ -491,7 +510,7 @@
                                           :done? true
                                 , &unit
                     if loading?
-                      pre $ {}
+                      Some $ pre $ {}
                         :class-name $ str-spaced css/font-code! style-codebox
                         :inner-text $ :answer state
                       if
@@ -541,12 +560,13 @@
             gen-code.schema :as schema
             gen-code.stream :refer $ consume-genai-stream! read-genai-chunk GenAIStreamHost
             js-ffi.browser :as browser
+            respo.cursor :as respo.cursor
     'gen-code.main $ %{} 'FileEntry
       :defs $ {}
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel (typed/new-reel schema/store)
           :examples $ []
-          :schema $ quote $ Ref (typed/State schema/GenCodeOp gen-code.types/StoreData)
+          :schema $ quote $ Ref (typed/State schema/GenCodeOp gen-code.types/StoreData) (:open :cache)
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             when
@@ -566,14 +586,22 @@
             match
               browser/storage-get $ .unwrap-or (get config/site :storage-key) |workflow
               (:some raw)
-                match
-                  schema/try-normalize-store-data $ parse-cirru-edn raw
-                  (:some stored)
-                    dispatch! $ gen-code.schema/GenCodeOp :hydrate-storage $ schema/clear-interrupted-loading stored
-                  (:none)
+                match (try-parse-cirru-edn-as raw gen-code.types/PersistedStoreData)
+                  (:ok parsed)
+                    match (schema/try-normalize-store-data parsed)
+                      (:some stored)
+                        dispatch! $ gen-code.schema/GenCodeOp :hydrate-storage $ schema/clear-interrupted-loading stored
+                      (:none)
+                        let
+                            message "|Cannot restore stored workflow: expected a StoreData map with states. The original storage has been left unchanged."
+                          (js-cast hud! (Fn String String (-> Unit)))
+                            , |error message
+                          raise message
+                  (:err _msg)
                     let
                         message "|Cannot restore stored workflow: expected a StoreData map with states. The original storage has been left unchanged."
-                      hud! |error message
+                      (js-cast hud! (Fn String String (-> Unit)))
+                        , |error message
                       raise message
               (:none) &unit
             render-app!
@@ -592,7 +620,7 @@
             js/setInterval persist-storage! 60000
             println "|App started."
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (-> Unit) (:features :erased-cache :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def mount-target
             .unwrap $ dom/query-selector |.app
@@ -621,8 +649,10 @@
                   hint-fn $ Fn (typed/State schema/GenCodeOp gen-code.types/StoreData) (typed/State schema/GenCodeOp gen-code.types/StoreData) (-> Unit)
                   render-app!
                 reset! *reel $ typed/refresh updater @*reel schema/store
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                (js-cast hud! (Fn String String (-> Unit)))
+                  , |ok~ |Ok
+              (js-cast hud! (Fn String JsObject (-> Unit)))
+                , |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -673,54 +703,79 @@
           :doc "|Demo 启动恢复时清除无对应运行中请求的 loading 标志，保留草稿、结果和其他状态；不在正常渲染时调用。"
           :code $ quote $ defn clear-interrupted-loading (store-data)
             match
-              get-in (:states store-data) ([] :drafter :data)
-              (:err _) store-data
-              (:ok raw)
+              respo.cursor/get-state-at (:states store-data) ([] :drafter :data)
+              (:none) store-data
+              (:some raw)
                 let
                     state $ read-draft raw
                   if (:loading? state)
-                    struct-with store-data $ :states $ decode-map-as
-                      assoc-in (:states store-data) ([] :drafter :data) (assoc state :loading? false)
-                      Map Tag Dynamic
+                    struct-with store-data $ :states $ to-states
+                      respo.cursor/update-state-tree (:states store-data) ([] :drafter)
+                        {}
+                          :answer $ :answer state
+                          :loading? false
+                          :done? $ :done? state
+                          :query $ :query state
+                          :code $ :code state
                     , store-data
           :examples $ []
-          :schema $ quote $ Fn gen-code.types/StoreData (-> gen-code.types/StoreData)
+          :schema $ quote $ Fn gen-code.types/StoreData (-> gen-code.types/StoreData) (:features :erased-cache :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |interrupted-request-roundtrip)
             :code $ quote $ let
                 state $ GenCodeState :query |draft :answer |partial :code |code :loading? true :done? false
-                original $ gen-code.types/StoreData :states $ {} (:other |kept)
-                  :drafter $ {} $ :data state
-                restored $ clear-interrupted-loading $ normalize-store-data
-                  parse-cirru-edn $ format-cirru-edn original
-                expected $ gen-code.types/StoreData :states $ {} (:other |kept)
-                  :drafter $ {} $ :data (assoc state :loading? false)
+                original $ gen-code.types/StoreData :states $ to-states
+                  {} (:other |kept)
+                    :drafter $ {} $ :data (&struct:to-map state)
+                restored $ clear-interrupted-loading original
+                expected $ gen-code.types/StoreData :states $ to-states
+                  {} (:other |kept)
+                    :drafter $ {} $ :data
+                      &struct:to-map $ assoc state :loading? false
               assert= expected restored
         'decode-gen-code-op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-gen-code-op (op)
-            try
-              match op
-                (:states cursor state)
-                  Some $ GenCodeOp :states
-                    decode-map-as cursor $ List respo.schema/CoordKey
-                    if
-                      and (struct? state) (&struct:matches? state GenCodeState)
-                      assert-type state GenCodeState
-                      decode-map-as state GenCodeDraftValue
-                (:states-merge cursor state changes)
-                  if
-                    and (struct? state) (&struct:matches? state GenCodeState)
-                    Some $ GenCodeOp :states-merge
-                      decode-map-as cursor $ List respo.schema/CoordKey
-                      assert-type state GenCodeState
-                      decode-map-as changes $ Map Tag gen-code.schema/GenCodeFieldValue
-                    , None
-                (:hydrate-storage data)
-                  if
-                    and (struct? data) (&struct:matches? data gen-code.types/StoreData)
-                    Some $ GenCodeOp :hydrate-storage $ assert-type data 'gen-code.types/StoreData
-                    , None
-                _ None
-              fn (_) None
+            match op
+              (:states cursor state)
+                match
+                  try-decode-map-as cursor $ List respo.schema/CoordKey
+                  (:ok c)
+                    match (try-struct->map state)
+                      (:some _m)
+                        struct-match state
+                          GenCodeState checked $ Some $ GenCodeOp :states c checked
+                          _ _other $ match (try-decode-map-as state GenCodeDraftValue)
+                            (:ok d)
+                              Some $ GenCodeOp :states c d
+                            (:err _) None
+                      (:none)
+                        match (try-decode-map-as state GenCodeDraftValue)
+                          (:ok d)
+                            Some $ GenCodeOp :states c d
+                          (:err _) None
+                  (:err _) None
+              (:states-merge cursor state changes)
+                match (try-struct->map state)
+                  (:some _m)
+                    struct-match state
+                      GenCodeState checked $ match
+                        try-decode-map-as cursor $ List respo.schema/CoordKey
+                        (:ok c)
+                          match
+                            try-decode-map-as changes $ Map Tag gen-code.schema/GenCodeFieldValue
+                            (:ok ch)
+                              Some $ GenCodeOp :states-merge c checked ch
+                            (:err _) None
+                        (:err _) None
+                      _ _other None
+                  (:none) None
+              (:hydrate-storage data)
+                match (try-struct->map data)
+                  (:some _m)
+                    struct-match data
+                      gen-code.types/StoreData checked $ Some $ GenCodeOp :hydrate-storage checked
+                      _ _other None
+                  (:none) None
+              _ None
           :examples $ []
           :schema $ quote $ Fn Input
             -> $ Option GenCodeOp
@@ -758,11 +813,20 @@
             :code $ quote $ let
                 empty-map $ {}
                 legacy $ {} $ :states empty-map
-                nonempty $ gen-code.types/StoreData :states $ {} (:marker |synthetic)
+                nonempty $ gen-code.types/StoreData :states $ to-states
+                  {} $ :marker |synthetic
+                persisted $ gen-code.types/PersistedStoreData :states $ {}
+                  :marker $ EdnValue :string |synthetic
               do
                 assert= store $ normalize-store-data legacy
                 assert= store $ normalize-store-data store
-                assert= nonempty $ normalize-store-data $ parse-cirru-edn (format-cirru-edn nonempty)
+                match
+                  try-parse-cirru-edn-as (format-cirru-edn persisted) gen-code.types/PersistedStoreData
+                  (:ok parsed)
+                    assert=
+                      :states $ normalize-store-data parsed
+                      :states $ normalize-store-data persisted
+                  (:err msg) (raise msg)
         'plugin-op-to-wire $ %{} 'CodeEntry
           :doc "|Preserve anonymous events for hosts that use their own dispatch definition."
           :code $ quote $ defn plugin-op-to-wire (op)
@@ -771,22 +835,22 @@
           :schema $ quote $ Fn GenCodeOp (-> AnyEnum) (:open :reflect)
         'read-draft $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-draft (raw)
-            if
-              and (struct? raw) (&struct:matches? raw GenCodeState)
-              assert-type raw GenCodeState
-              decode-map-as
-                if (struct? raw) (&struct:to-map raw) raw
-                , GenCodeState
+            if (map? raw) (decode-map-as raw GenCodeState)
+              struct-match raw (GenCodeState checked checked)
+                _ _other $ decode-map-as raw GenCodeState
           :examples $ []
           :schema $ quote $ Fn Input (-> GenCodeState) (:generics Input) (:open :decode)
         'read-open-field-or $ %{} 'CodeEntry
           :doc "|Read an open Map/Struct field; missing and nil values use the fallback, while false and Option payloads remain unchanged."
           :code $ quote $ defn read-open-field-or (value field fallback)
             let
-                fields $ if (struct? value) (&struct:to-map value) (decode-map-as value 'Map)
+                fields $ match (try-struct->map value)
+                  (:some m) m
+                  (:none)
+                    decode-map-as value $ Map Tag Dynamic
               match (get fields field)
                 (:some found)
-                  if (nil? found) fallback found
+                  if (nil? found) (decode-map-as fallback Dynamic) found
                 (:none) fallback
           :examples $ []
           :schema $ quote $ Fn Raw Tag Fallback (-> Dynamic) (:generics Raw Fallback) (:features :js-ffi) (:open :decode)
@@ -822,23 +886,39 @@
             gen-code.types/StoreData :states $ {}
           :examples $ []
           :schema $ quote gen-code.types/StoreData
+        'to-states $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn to-states (raw)
+            filter-map-kv
+              decode-map-as raw $ Map Dynamic Dynamic
+              fn (k v)
+                hint-fn $ Fn Dynamic Dynamic
+                  -> $ MapEntryDecision respo.schema/StateValue respo.schema/StateValue
+                  :features :erased-cache :js-ffi
+                  :open :decode
+                MapEntryDecision :keep (respo.schema/state-value k) (respo.schema/state-value v)
+          :examples $ []
+          :schema $ quote $ Fn Input (-> respo.schema/States) (:generics Input) (:features :erased-cache :js-ffi) (:open :decode)
         'try-normalize-store-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-normalize-store-data (data)
-            if
-              and (struct? data) (&struct:matches? data gen-code.types/StoreData)
-              Some $ assert-type data gen-code.types/StoreData
-              let
-                  candidate $ if
-                    and (struct? data)
-                      = (&struct:get-name data) :StoreData
-                    &struct:to-map data
-                    , data
-                if (map? candidate)
-                  match
-                    get (decode-map-as candidate 'Map) :states
+            match (try-struct->map data)
+              (:some fields)
+                struct-match data
+                  gen-code.types/StoreData checked $ Some checked
+                  _ _other $ match (get fields :states)
                     (:some states)
                       if (map? states)
-                        Some $ gen-code.types/StoreData :states states
+                        Some $ gen-code.types/StoreData :states $ to-states states
+                        , None
+                    (:none) None
+              (:none)
+                if (map? data)
+                  match
+                    get
+                      decode-map-as data $ quote Map
+                      , :states
+                    (:some states)
+                      if (map? states)
+                        Some $ gen-code.types/StoreData :states $ to-states states
                         , None
                     (:none) None
                   , None
@@ -846,7 +926,7 @@
           :schema $ quote $ Fn Input
             -> $ Option gen-code.types/StoreData
             :generics Input
-            :features :js-ffi
+            :features :erased-cache :js-ffi
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |classifies-archive-shape)
             :code $ quote $ do
@@ -861,6 +941,7 @@
               assert= store $ normalize-store-data $ {} (:states 42)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns gen-code.schema
+          :require $ respo.cursor :as respo.cursor
     'gen-code.stream $ %{} 'FileEntry
       :defs $ {}
         'GenAIChunkHost $ %{} 'CodeEntry (:doc |)
@@ -912,48 +993,52 @@
         :code $ quote $ ns gen-code.stream
           :require $ js-ffi.contract :as contract
     'gen-code.types $ %{} 'FileEntry
-      :defs $ {} $ 'StoreData
-        %{} 'CodeEntry (:doc |)
+      :defs $ {}
+        'PersistedStoreData $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct PersistedStoreData
+            :states $ Map respo.schema/CoordKey EdnValue
+          :examples $ []
+          :schema $ quote StructDef
+        'StoreData $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct StoreData (:states respo.schema/States)
           :examples $ []
           :schema $ quote StructDef
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns gen-code.types
+          :require $ respo.schema :as respo.schema
     'gen-code.updater $ %{} 'FileEntry
       :defs $ {} $ 'updater
         %{} 'CodeEntry (:doc |)
           :code $ quote $ defn updater (store op op-id op-time)
             match op
               (:states cursor s)
-                struct-with store $ :states $ decode-map-as
+                struct-with store $ :states $ schema/to-states
                   update-state-tree (:states store) cursor s
-                  Map Tag Dynamic
               (:states-merge cursor s0 changes)
                 let
                     state $ match
-                      get-in (:states store)
+                      get-state-at (:states store)
                         concat cursor $ [] :data
-                      (:ok raw)
-                        if (nil? raw) s0 raw
-                      (:err _) s0
-                    merged $ loop
-                        updated state
-                        xs $ &map:to-list changes
-                      if (empty? xs) updated $ let
-                          pair $ &list:nth xs 0
+                      (:some raw) (schema/read-draft raw)
+                      (:none) s0
+                    merged $ .foldl (&map:to-list changes) state $ fn (acc pair)
+                      let
                           k $ &list:nth pair 0
                           v $ &list:nth pair 1
-                          next-state $ if (map? updated) (&map:assoc updated k v)
-                            if (struct? updated)
-                              struct-with updated $ k v
-                              raise $ str-spaced |unknown-state-to-merge updated
-                        recur next-state $ &list:rest xs
-                  struct-with store $ :states $ decode-map-as
+                        match k
+                          :answer $ assoc acc :answer $ decode-map-as v (quote String)
+                          :query $ assoc acc :query $ decode-map-as v (quote String)
+                          :code $ assoc acc :code $ decode-map-as v (quote String)
+                          :loading? $ assoc acc :loading? $ decode-map-as v (quote Bool)
+                          :done? $ assoc acc :done? $ decode-map-as v (quote Bool)
+                          _ acc
+                  struct-with store $ :states $ schema/to-states
                     update-state-tree (:states store) cursor merged
-                    Map Tag Dynamic
               (:hydrate-storage data) data
           :examples $ []
-          :schema $ quote $ Fn gen-code.types/StoreData gen-code.schema/GenCodeOp String Number (-> gen-code.types/StoreData) (:features :js-ffi) (:open :reflect)
+          :schema $ quote $ Fn gen-code.types/StoreData schema/GenCodeOp String Number (-> gen-code.types/StoreData) (:features :erased-cache :js-ffi) (:open :reflect)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns gen-code.updater
-          :require $ respo.cursor :refer $ update-state-tree update-state-tree-merge
+          :require
+            respo.cursor :refer $ get-state-at update-state-tree update-state-tree-merge
+            gen-code.schema :as schema
