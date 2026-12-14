@@ -563,6 +563,10 @@
             respo.cursor :as respo.cursor
     'gen-code.main $ %{} 'FileEntry
       :defs $ {}
+        '*mounted? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *mounted? false
+          :examples $ []
+          :schema $ quote $ Ref Bool
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel (typed/new-reel schema/store)
           :examples $ []
@@ -576,7 +580,7 @@
               js/console.log |Dispatch: op
             reset! *reel $ typed/record-op updater @*reel op (generate-id!)
               :timestamp $ host/date-now-snapshot
-            render-app!
+            render-if-mounted!
             , &unit
           :examples $ []
           :schema $ quote $ Fn schema/GenCodeOp (-> Unit) (:features :io :js-ffi :state)
@@ -606,6 +610,7 @@
                       raise message
               (:none) &unit
             render-app!
+            reset! *mounted? true
             listen-devtools! |k on-control!
             browser/add-event-listener! |beforeunload $ fn (event)
               hint-fn $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
@@ -627,7 +632,7 @@
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control)
             reset! *reel $ typed/apply-control updater @*reel control
-            render-app!
+            render-if-mounted!
             , &unit
           :examples $ []
           :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :js-ffi :state)
@@ -658,6 +663,12 @@
             render-with! mount-target
               fn () $ comp-container @*reel on-control!
               , dispatch!
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+        'render-if-mounted! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn render-if-mounted! ()
+            when @*mounted? $ render-app!
+            , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
