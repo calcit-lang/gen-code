@@ -566,7 +566,7 @@
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel (typed/new-reel schema/store)
           :examples $ []
-          :schema $ quote $ Ref (typed/State schema/GenCodeOp gen-code.types/StoreData) (:open :cache)
+          :schema $ quote $ Ref (typed/State schema/GenCodeOp gen-code.types/StoreData)
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             when
@@ -576,6 +576,7 @@
               js/console.log |Dispatch: op
             reset! *reel $ typed/record-op updater @*reel op (generate-id!)
               :timestamp $ host/date-now-snapshot
+            render-app!
             , &unit
           :examples $ []
           :schema $ quote $ Fn schema/GenCodeOp (-> Unit) (:features :io :js-ffi :state)
@@ -605,9 +606,6 @@
                       raise message
               (:none) &unit
             render-app!
-            add-watch! *reel :changes $ fn (reel prev)
-              hint-fn $ Fn (typed/State schema/GenCodeOp gen-code.types/StoreData) (typed/State schema/GenCodeOp gen-code.types/StoreData) (-> Unit)
-              render-app!
             listen-devtools! |k on-control!
             browser/add-event-listener! |beforeunload $ fn (event)
               hint-fn $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
@@ -629,9 +627,10 @@
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control)
             reset! *reel $ typed/apply-control updater @*reel control
+            render-app!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :js-ffi :state)
         'persist-storage! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-storage! ()
             println "|Saved at" $ :iso $ host/date-now-snapshot
@@ -644,11 +643,9 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if (js-nullish? build-errors)
-              do (remove-watch! *reel :changes) (clear-cache!)
-                add-watch! *reel :changes $ fn (reel prev)
-                  hint-fn $ Fn (typed/State schema/GenCodeOp gen-code.types/StoreData) (typed/State schema/GenCodeOp gen-code.types/StoreData) (-> Unit)
-                  render-app!
+              do (clear-cache!)
                 reset! *reel $ typed/refresh updater @*reel schema/store
+                render-app!
                 (js-cast hud! (Fn String String (-> Unit)))
                   , |ok~ |Ok
               (js-cast hud! (Fn String JsObject (-> Unit)))
@@ -832,7 +829,7 @@
           :code $ quote $ defn plugin-op-to-wire (op)
             :: (&enum:nth op 0) & $ &enum:params op
           :examples $ []
-          :schema $ quote $ Fn GenCodeOp (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn GenCodeOp (-> Dynamic) (:open :reflect)
         'read-draft $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-draft (raw)
             if (map? raw) (decode-map-as raw GenCodeState)
