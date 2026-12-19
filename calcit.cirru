@@ -17,15 +17,15 @@
                 states $ :states store
                 plugin-gen-code $ use-gen-code-with-dispatch (>> states :drafter)
                   fn ()
-                    hint-fn $ Fn $ -> String
+                    fn-type $ Fn $ -> String
                     , "|println |demo"
                   fn (code d!)
-                    hint-fn $ Fn String
+                    fn-type $ Fn String
                       Fn schema/GenCodeOp $ -> Unit
                       -> Unit
                     println "|submit code" code
                   fn (op)
-                    hint-fn $ Fn schema/GenCodeOp $ -> schema/GenCodeOp
+                    fn-type $ Fn schema/GenCodeOp $ -> schema/GenCodeOp
                     , op
               assert-traits plugin-gen-code GenCodeActions
               div
@@ -70,19 +70,19 @@
         '%gen-code-actions $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defimpl GenCodePluginData GenCodeActions
             .render $ fn (self)
-              hint-fn $ Fn GenCodePluginData $ -> respo.schema/Element
+              fn-type $ Fn GenCodePluginData $ -> respo.schema/Element
               match self $
                 :plugin render-node cursor state
                 render-node
             .reset-state $ fn (self d!)
-              hint-fn $ Fn GenCodePluginData
+              fn-type $ Fn GenCodePluginData
                 Fn Any $ -> Unit
                 -> Unit
               match self $
                 :plugin r cursor state
                 d! $ any:box $ gen-code.schema/GenCodeOp :states cursor initial-state
             .reset-state-with $ fn (self emit!)
-              hint-fn $ Fn GenCodePluginData
+              fn-type $ Fn GenCodePluginData
                 Fn schema/GenCodeOp $ -> Unit
                 -> Unit
               match self $
@@ -148,7 +148,7 @@
                   *renders $ ref 0
                   *reset-cursor $ ref $ assert-type ([] :initial) (List respo.schema/CoordKey)
                   render-node $ fn ()
-                    hint-fn $ Fn $ -> respo.schema/Element
+                    fn-type $ Fn $ -> respo.schema/Element
                     swap! *renders inc
                     div $ {}
                   plugin $ assert-type
@@ -159,7 +159,7 @@
                   div $ {}
                   , node
                 .reset-state plugin $ fn (boxed)
-                  hint-fn $ Fn Any $ -> Unit
+                  fn-type $ Fn Any $ -> Unit
                   match (any:downcast boxed schema/GenCodeOp)
                     (:some op)
                       match op
@@ -179,7 +179,7 @@
                       , initial-state
                     , GenCodePluginData
                 .reset-state-with plugin $ fn (op)
-                  hint-fn $ Fn schema/GenCodeOp $ -> Unit
+                  fn-type $ Fn schema/GenCodeOp $ -> Unit
                   match op
                     (:states cursor s)
                       do (assert= initial-state s) (reset! *captured-cursor cursor)
@@ -192,7 +192,7 @@
           :schema $ quote EnumDef
         'call-genai-msg! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-genai-msg! (variant prompt-text emit-patch! *text)
-            hint-fn $ Fn Tag String
+            fn-type $ Fn Tag String
               Fn (Map Tag schema/GenCodeFieldValue) (-> Unit)
               Ref String
               -> Unit
@@ -211,7 +211,7 @@
                   .unwrap $ deref *ai-chat
                   , prompt-text
               calcit.js/js-await $ consume-genai-stream! sdk-result $ fn (chunk-option)
-                hint-fn $ Fn (Option JsObject) (-> Unit) (:features :js-ffi)
+                fn-type $ Fn (Option JsObject) (-> Unit) (:features :js-ffi)
                 match chunk-option
                   (:some chunk)
                     match
@@ -268,15 +268,6 @@
                 , key
           :examples $ []
           :schema $ quote $ Fn (-> String) (:features :js-ffi)
-        'include-file! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defmacro include-file! (filepath)
-            read-file $ str
-              if (empty? calcit-dirname) |. calcit-dirname
-              , |/prompts/ filepath
-          :examples $ []
-          :schema $ quote $ Macro (Expr String)
-            -> $ Expr String
-            :capabilities :fs-read
         'initial-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def initial-state
             schema/GenCodeState :answer | :loading? false :done? false :query | :code |
@@ -286,7 +277,7 @@
           :code $ quote $ defn initialize-chat! (variant)
             reset! *ai-chat $ Some $ let
                 model $ pick-model variant
-                doc-content $ str (include-file! |declare-task.md) sep (include-file! |format-guide.md) sep (include-file! |calcit-lang.md) sep $ include-file! |respo.md
+                doc-content $ str (include-text |prompts/declare-task.md) sep (include-text |prompts/format-guide.md) sep (include-text |prompts/calcit-lang.md) sep $ include-text |prompts/respo.md
                 ai $ js-cast
                   calcit.js/new GoogleGenAI $ js-object $ :apiKey (get-gemini-key!)
                   , GenAIClientHost
@@ -316,7 +307,7 @@
         'send-genai-request! $ %{} 'CodeEntry
           :doc "|The raw Gemini SDK call is kept as a leaf FFI adapter so its capability is lexical."
           :code $ quote $ defn send-genai-request! (chat prompt-text abort)
-            hint-fn $ Fn GenAIChatHost String AbortControllerHost
+            fn-type $ Fn GenAIChatHost String AbortControllerHost
               -> $ JsNullish JsObject
               :features :js-ffi
             .!sendMessageStream chat $ js-object (:message prompt-text)
@@ -332,7 +323,7 @@
         'send-genai-stream! $ %{} 'CodeEntry
           :doc "|Keep the Gemini SDK method call and browser abort signal in one typed JS adapter."
           :code $ quote $ defn send-genai-stream! (chat prompt-text)
-            hint-fn $ Fn GenAIChatHost String (-> GenAIStreamHost) (:features :js-ffi) (:async)
+            fn-type $ Fn GenAIChatHost String (-> GenAIStreamHost) (:features :js-ffi) (:async)
             let
                 abort $ new-abort-controller!
                 pending $ send-genai-request! chat prompt-text abort
@@ -363,7 +354,7 @@
         'use-gen-code $ %{} 'CodeEntry (:doc "|this component can be used to integrate")
           :code $ quote $ defn use-gen-code (states get-hint-code on-submit)
             use-gen-code-with-dispatch states get-hint-code on-submit $ fn (op)
-              hint-fn $ Fn schema/GenCodeOp $ -> Any
+              fn-type $ Fn schema/GenCodeOp $ -> Any
               any:box op
           :examples $ []
           :schema $ quote $ Fn StatesInput
@@ -389,22 +380,22 @@
                   (:none) initial-state
                 loading? $ :loading? state
                 wire-dispatch $ fn (dispatch!)
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     Fn HostOp $ -> Unit
                     -> $ Fn schema/GenCodeOp $ -> Unit
                   fn (op)
-                    hint-fn $ Fn schema/GenCodeOp $ -> Unit
+                    fn-type $ Fn schema/GenCodeOp $ -> Unit
                     dispatch! $ encode-op op
                     , &unit
                 patch-dispatch $ fn (request-state emit!)
-                  hint-fn $ Fn schema/GenCodeState
+                  fn-type $ Fn schema/GenCodeState
                     Fn schema/GenCodeOp $ -> Unit
                     -> $ Fn (Map Tag schema/GenCodeFieldValue) (-> Unit)
                   fn (patch)
-                    hint-fn $ Fn (Map Tag schema/GenCodeFieldValue) (-> Unit)
+                    fn-type $ Fn (Map Tag schema/GenCodeFieldValue) (-> Unit)
                     emit! $ gen-code.schema/GenCodeOp :states-merge cursor request-state patch
                 render-node $ fn ()
-                  hint-fn $ Fn $ -> respo.schema/Element
+                  fn-type $ Fn $ -> respo.schema/Element
                   div
                     {}
                       :style $ {} $ :padding 16
@@ -417,7 +408,7 @@
                         :placeholder "|prompts about the task...\n\n<code example>"
                         :value $ :query state
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn HostOp $ -> Unit
                             -> Unit
                           d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
@@ -428,7 +419,7 @@
                               quote String
                           , &unit
                         :on-keydown $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn HostOp $ -> Unit
                             -> Unit
                             :async
@@ -457,7 +448,7 @@
                         {} $ :class-name css/row-parted
                         a $ {} (:class-name css/link) (:inner-text |Take)
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn HostOp $ -> Unit
                               -> Unit
                             d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
@@ -467,7 +458,7 @@
                           {} $ :class-name $ str-spaced css/row-middle css/gap8
                           a $ {} (:class-name css/link) (:inner-text |Refresh)
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn HostOp $ -> Unit
                                 -> Unit
                               initialize-chat! :gemini
@@ -479,7 +470,7 @@
                             button $ {} (:class-name css/button) (:inner-text |Abort)
                               :style $ {} (:border-color :red) (:color :red)
                               :on-click $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn HostOp $ -> Unit
                                   -> Unit
                                 match (deref *abort-control)
@@ -489,7 +480,7 @@
                                 , &unit
                             button $ {} (:class-name css/button) (:inner-text |Run)
                               :on-click $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn HostOp $ -> Unit
                                   -> Unit
                                   :async
@@ -518,16 +509,14 @@
                         Some $ div
                           {} $ :class-name css/column
                           comp-cirru-snippet (:code state)
-                            Some $ %{} respo-ui.schema/PresentationOptions
-                              :class-name $ Some style-snippet
-                              :style None
+                            Some $ respo-ui.schema/PresentationOptions :class-name (Some style-snippet) :style None
                           space-y 8
                           div
                             {} $ :class-name css/row-parted
                             span $ {}
                             button $ {} (:class-name css/button) (:inner-text |Accept)
                               :on-click $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn HostOp $ -> Unit
                                   -> Unit
                                 on-submit (:code state) d!
@@ -556,7 +545,6 @@
             |@cirru/writer.ts :refer $ writeCirruCode
             respo-ui.comp :refer $ comp-cirru-snippet
             respo.comp.space :refer $ space-y
-            gen-code.$meta :refer $ calcit-dirname
             gen-code.schema :as schema
             gen-code.stream :refer $ consume-genai-stream! read-genai-chunk GenAIStreamHost
             js-ffi.browser :as browser
@@ -613,10 +601,10 @@
             reset! *mounted? true
             listen-devtools! |k on-control!
             browser/add-event-listener! |beforeunload $ fn (event)
-              hint-fn $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
+              fn-type $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
               persist-storage!
             browser/add-event-listener! |visibilitychange $ fn (event)
-              hint-fn $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
+              fn-type $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
               match (browser/visibility-state)
                 (:hidden) (persist-storage!)
                 _ &unit
@@ -688,6 +676,13 @@
             |./calcit.build-errors.mjs :default build-errors
     'gen-code.schema $ %{} 'FileEntry
       :defs $ {}
+        'ForeignWireOp $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum ForeignWireOp (:generics Payload)
+            :states (List respo.schema/CoordKey) Payload
+            :hydrate-storage Payload
+            :reel/toggle
+          :examples $ []
+          :schema $ quote EnumDef
         'GenCodeDraftValue $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion GenCodeDraftValue gen-code.schema/GenCodeState (Map Tag gen-code.schema/GenCodeFieldValue)
           :examples $ []
@@ -707,6 +702,13 @@
           :code $ quote $ defstruct GenCodeState (:answer String) (:loading? Bool) (:done? Bool) (:query String) (:code String)
           :examples $ []
           :schema $ quote StructDef
+        'GenCodeWireOp $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum GenCodeWireOp
+            :states (List respo.schema/CoordKey) gen-code.schema/GenCodeDraftValue
+            :states-merge (List respo.schema/CoordKey) gen-code.schema/GenCodeState $ Map Tag gen-code.schema/GenCodeFieldValue
+            :hydrate-storage gen-code.types/StoreData
+          :examples $ []
+          :schema $ quote EnumDef
         'clear-interrupted-loading $ %{} 'CodeEntry
           :doc "|Demo 启动恢复时清除无对应运行中请求的 loading 标志，保留草稿、结果和其他状态；不在正常渲染时调用。"
           :code $ quote $ defn clear-interrupted-loading (store-data)
@@ -796,22 +798,22 @@
                   fields $ {} (:query |draft) (:loading? false)
                 assert=
                   Some $ GenCodeOp :states ([] :draft) draft
-                  decode-gen-code-op $ :: :states ([] :draft) draft
+                  decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :states ([] :draft) draft
                 assert=
                   Some $ GenCodeOp :states ([] :draft) fields
-                  decode-gen-code-op $ :: :states ([] :draft) fields
-                assert= None $ decode-gen-code-op $ :: :states ([] :draft)
+                  decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :states ([] :draft) fields
+                assert= None $ decode-gen-code-op $ ForeignWireOp :states ([] :draft)
                   {} $ :query 7
             %{} 'TestEntry (:name |decodes-hydration)
               :code $ quote $ assert=
                 Some $ GenCodeOp :hydrate-storage store
-                decode-gen-code-op $ :: :hydrate-storage store
+                decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :hydrate-storage store
             %{} 'TestEntry (:name |rejects-reel-control)
               :code $ quote $ assert= None
-                decode-gen-code-op $ :: :reel/toggle
+                decode-gen-code-op $ ForeignWireOp :reel/toggle
             %{} 'TestEntry (:name |rejects-invalid-hydration)
               :code $ quote $ assert= None
-                decode-gen-code-op $ :: :hydrate-storage $ {}
+                decode-gen-code-op $ ForeignWireOp :hydrate-storage $ {}
         'normalize-store-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-store-data (data)
             .unwrap-or (try-normalize-store-data data) store
@@ -836,11 +838,14 @@
                       :states $ normalize-store-data persisted
                   (:err msg) (raise msg)
         'plugin-op-to-wire $ %{} 'CodeEntry
-          :doc "|Preserve anonymous events for hosts that use their own dispatch definition."
+          :doc "|Encode a GenCodeOp into the nominal GenCodeWireOp wire representation."
           :code $ quote $ defn plugin-op-to-wire (op)
-            :: (&enum:nth op 0) & $ &enum:params op
+            match op
+              (:states cursor state) (GenCodeWireOp :states cursor state)
+              (:states-merge cursor state changes) (GenCodeWireOp :states-merge cursor state changes)
+              (:hydrate-storage data) (GenCodeWireOp :hydrate-storage data)
           :examples $ []
-          :schema $ quote $ Fn GenCodeOp (-> Dynamic) (:open :reflect)
+          :schema $ quote $ Fn GenCodeOp (-> GenCodeWireOp)
         'read-draft $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-draft (raw)
             if (map? raw) (decode-map-as raw GenCodeState)
@@ -879,7 +884,7 @@
                 {} $ :data false
                 , :data |fallback
               assert= |fallback $ read-open-field-or
-                {} $ :data nil
+                {} $ :data $ EdnValue :nil
                 , :data |fallback
               assert= (Some false)
                 read-open-field-or
@@ -899,7 +904,7 @@
             filter-map-kv
               decode-map-as raw $ Map Dynamic Dynamic
               fn (k v)
-                hint-fn $ Fn Dynamic Dynamic
+                fn-type $ Fn Dynamic Dynamic
                   -> $ MapEntryDecision respo.schema/StateValue respo.schema/StateValue
                   :features :erased-cache :js-ffi
                   :open :decode
@@ -941,11 +946,15 @@
               assert= (Some store)
                 try-normalize-store-data $ {} $ :states ({})
               assert= None $ try-normalize-store-data $ {}
-              assert= None $ try-normalize-store-data $ {} (:states nil)
+              assert= None $ try-normalize-store-data $ {}
+                :states $ EdnValue :nil
+              assert= None $ try-normalize-store-data $ {} (:states None)
               assert= None $ try-normalize-store-data false
               assert= None $ try-normalize-store-data $ {} (:states 42)
               assert= store $ normalize-store-data $ {}
-              assert= store $ normalize-store-data $ {} (:states nil)
+              assert= store $ normalize-store-data $ {}
+                :states $ EdnValue :nil
+              assert= store $ normalize-store-data $ {} (:states None)
               assert= store $ normalize-store-data $ {} (:states 42)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns gen-code.schema
@@ -967,13 +976,13 @@
         'consume-genai-stream! $ %{} 'CodeEntry
           :doc "|Consume a host async iterator and normalize each nullish yield into Option before invoking application code."
           :code $ quote $ defn consume-genai-stream! (stream on-chunk!)
-            hint-fn $ Fn GenAIStreamHost
+            fn-type $ Fn GenAIStreamHost
               Fn (Option JsObject) (-> Unit)
               -> Unit
               :features :js-ffi
               :async
             calcit.js/js-await $ calcit.js/js-for-await stream $ fn (chunk)
-              hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :js-ffi)
+              fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :js-ffi)
               match (js-nullish->option chunk)
                 (:some value)
                   on-chunk! $ Some value
