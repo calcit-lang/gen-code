@@ -16,17 +16,13 @@
                 store $ :store reel
                 states $ :states store
                 plugin-gen-code $ use-gen-code-with-dispatch (>> states :drafter)
-                  fn ()
-                    fn-type $ Fn $ -> String
-                    , "|println |demo"
+                  fn () "|println |demo"
                   fn (code d!)
                     fn-type $ Fn String
                       Fn schema/GenCodeOp $ -> Unit
                       -> Unit
                     println "|submit code" code
-                  fn (op)
-                    fn-type $ Fn schema/GenCodeOp $ -> schema/GenCodeOp
-                    , op
+                  fn (op) op
               assert-traits plugin-gen-code GenCodeActions
               div
                 {} $ :class-name $ str-spaced css/preset css/global css/row
@@ -208,7 +204,9 @@
             emit-patch! $ {} (:answer |) (:loading? true)
             let
                 sdk-result $ calcit.js/js-await $ send-genai-stream!
-                  .unwrap $ deref *ai-chat
+                  match (deref *ai-chat)
+                    (:some chat) chat
+                    (:none) (raise "|GenAI chat is not initialized")
                   , prompt-text
               calcit.js/js-await $ consume-genai-stream! sdk-result $ fn (chunk-option)
                 fn-type $ Fn (Option JsObject) (-> Unit) (:features :js-ffi)
@@ -369,9 +367,7 @@
           :schema $ quote String
         'use-gen-code $ %{} 'CodeEntry (:doc "|this component can be used to integrate")
           :code $ quote $ defn use-gen-code (states get-hint-code on-submit)
-            use-gen-code-with-dispatch states get-hint-code on-submit $ fn (op)
-              fn-type $ Fn schema/GenCodeOp $ -> Any
-              any:box op
+            use-gen-code-with-dispatch states get-hint-code on-submit $ fn (op) (any:box op)
           :examples $ []
           :schema $ quote $ Fn StatesInput
             Fn $ -> String
@@ -400,7 +396,6 @@
                     Fn HostOp $ -> Unit
                     -> $ Fn schema/GenCodeOp $ -> Unit
                   fn (op)
-                    fn-type $ Fn schema/GenCodeOp $ -> Unit
                     dispatch! $ encode-op op
                     , &unit
                 patch-dispatch $ fn (request-state emit!)
@@ -408,136 +403,133 @@
                     Fn schema/GenCodeOp $ -> Unit
                     -> $ Fn (Map Tag schema/GenCodeFieldValue) (-> Unit)
                   fn (patch)
-                    fn-type $ Fn (Map Tag schema/GenCodeFieldValue) (-> Unit)
                     emit! $ gen-code.schema/GenCodeOp :states-merge cursor request-state patch
-                render-node $ fn ()
-                  fn-type $ Fn $ -> respo.schema/Element
+                render-node $ fn () $ div
+                  {}
+                    :style $ {} $ :padding 16
+                    :class-name css/column
                   div
-                    {}
-                      :style $ {} $ :padding 16
-                      :class-name css/column
+                    {} $ :class-name $ str-spaced css/column css/gap8
+                    textarea $ {}
+                      :class-name $ str-spaced css/textarea css/font-code!
+                      :style $ {} (:width |100%) (:height 120)
+                      :placeholder "|prompts about the task...\n\n<code example>"
+                      :value $ :query state
+                      :on-input $ fn (e d!)
+                        fn-type $ Fn respo.schema/RespoEvent
+                          Fn HostOp $ -> Unit
+                          -> Unit
+                        d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
+                          assoc state :query $ decode-map-as
+                            .unwrap-or
+                              js-nullish->option $ :value e
+                              , |
+                            quote String
+                        , &unit
+                      :on-keydown $ fn (e d!)
+                        fn-type $ Fn respo.schema/RespoEvent
+                          Fn HostOp $ -> Unit
+                          -> Unit
+                          :async
+                        let
+                            meta? $ .unwrap-or
+                              js-nullish->option $ :meta? e
+                              , false
+                            key-code $ .unwrap-or
+                              js-nullish->option $ :key-code e
+                              , -1
+                          if
+                            and meta? $ = 13 key-code
+                            let
+                                *text $ ref |
+                                send-patch! $ patch-dispatch state $ wire-dispatch d!
+                              match
+                                try-js $ calcit.js/js-await $ call-genai-msg! :gemini (:query state) send-patch! *text
+                                (:ok _) &unit
+                                (:err e)
+                                  send-patch! $ {}
+                                    :answer $ str @*text &newline &newline $ str "|Failed to load: " e
+                                    :loading? false
+                                    :done? true
+                        , &unit
                     div
-                      {} $ :class-name $ str-spaced css/column css/gap8
-                      textarea $ {}
-                        :class-name $ str-spaced css/textarea css/font-code!
-                        :style $ {} (:width |100%) (:height 120)
-                        :placeholder "|prompts about the task...\n\n<code example>"
-                        :value $ :query state
-                        :on-input $ fn (e d!)
+                      {} $ :class-name css/row-parted
+                      a $ {} (:class-name css/link) (:inner-text |Take)
+                        :on-click $ fn (e d!)
                           fn-type $ Fn respo.schema/RespoEvent
                             Fn HostOp $ -> Unit
                             -> Unit
                           d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
-                            assoc state :query $ decode-map-as
-                              .unwrap-or
-                                js-nullish->option $ :value e
-                                , |
-                              quote String
-                          , &unit
-                        :on-keydown $ fn (e d!)
-                          fn-type $ Fn respo.schema/RespoEvent
-                            Fn HostOp $ -> Unit
-                            -> Unit
-                            :async
-                          let
-                              meta? $ .unwrap-or
-                                js-nullish->option $ :meta? e
-                                , false
-                              key-code $ .unwrap-or
-                                js-nullish->option $ :key-code e
-                                , -1
-                            if
-                              and meta? $ = 13 key-code
-                              let
-                                  *text $ ref |
-                                  send-patch! $ patch-dispatch state $ wire-dispatch d!
-                                match
-                                  try-js $ calcit.js/js-await $ call-genai-msg! :gemini (:query state) send-patch! *text
-                                  (:ok _) &unit
-                                  (:err e)
-                                    send-patch! $ {}
-                                      :answer $ str @*text &newline &newline $ str "|Failed to load: " e
-                                      :loading? false
-                                      :done? true
+                            assoc state :query $ str (:query state) &newline &newline $ trim (get-hint-code)
                           , &unit
                       div
-                        {} $ :class-name css/row-parted
-                        a $ {} (:class-name css/link) (:inner-text |Take)
+                        {} $ :class-name $ str-spaced css/row-middle css/gap8
+                        a $ {} (:class-name css/link) (:inner-text |Refresh)
                           :on-click $ fn (e d!)
                             fn-type $ Fn respo.schema/RespoEvent
                               Fn HostOp $ -> Unit
                               -> Unit
-                            d! $ encode-op $ gen-code.schema/GenCodeOp :states cursor
-                              assoc state :query $ str (:query state) &newline &newline $ trim (get-hint-code)
+                            initialize-chat! :gemini
+                            let
+                                send-patch! $ patch-dispatch state $ wire-dispatch d!
+                              send-patch! $ {} $ :loading? false
                             , &unit
-                        div
-                          {} $ :class-name $ str-spaced css/row-middle css/gap8
-                          a $ {} (:class-name css/link) (:inner-text |Refresh)
+                        if loading?
+                          button $ {} (:class-name css/button) (:inner-text |Abort)
+                            :style $ {} (:border-color :red) (:color :red)
                             :on-click $ fn (e d!)
                               fn-type $ Fn respo.schema/RespoEvent
                                 Fn HostOp $ -> Unit
                                 -> Unit
-                              initialize-chat! :gemini
-                              let
-                                  send-patch! $ patch-dispatch state $ wire-dispatch d!
-                                send-patch! $ {} $ :loading? false
+                              match (deref *abort-control)
+                                (:some abort)
+                                  do (js/console.warn "|Aborting prev") (.!abort abort)
+                                (:none) &unit
                               , &unit
-                          if loading?
-                            button $ {} (:class-name css/button) (:inner-text |Abort)
-                              :style $ {} (:border-color :red) (:color :red)
-                              :on-click $ fn (e d!)
-                                fn-type $ Fn respo.schema/RespoEvent
-                                  Fn HostOp $ -> Unit
-                                  -> Unit
-                                match (deref *abort-control)
-                                  (:some abort)
-                                    do (js/console.warn "|Aborting prev") (.!abort abort)
-                                  (:none) &unit
-                                , &unit
-                            button $ {} (:class-name css/button) (:inner-text |Run)
-                              :on-click $ fn (e d!)
-                                fn-type $ Fn respo.schema/RespoEvent
-                                  Fn HostOp $ -> Unit
-                                  -> Unit
-                                  :async
-                                let
-                                    *text $ ref |
-                                    emit! $ wire-dispatch d!
-                                  match
-                                    try-js $ calcit.js/js-await $ call-genai-msg! :gemini (:query state)
-                                      patch-dispatch (assoc state :code |) emit!
-                                      , *text
-                                    (:ok _) &unit
-                                    (:err e)
-                                      let
-                                          send-patch! $ patch-dispatch state emit!
-                                        send-patch! $ {}
-                                          :answer $ str @*text &newline &newline $ str "|Failed to load: " e
-                                          :loading? false
-                                          :done? true
-                                , &unit
-                    if loading?
-                      Some $ pre $ {}
-                        :class-name $ str-spaced css/font-code! style-codebox
-                        :inner-text $ :answer state
-                      if
-                        not $ blank? $ :code state
-                        Some $ div
-                          {} $ :class-name css/column
-                          comp-cirru-snippet (:code state)
-                            Some $ respo-ui.schema/PresentationOptions :class-name (Some style-snippet) :style None
-                          space-y 8
-                          div
-                            {} $ :class-name css/row-parted
-                            span $ {}
-                            button $ {} (:class-name css/button) (:inner-text |Accept)
-                              :on-click $ fn (e d!)
-                                fn-type $ Fn respo.schema/RespoEvent
-                                  Fn HostOp $ -> Unit
-                                  -> Unit
-                                on-submit (:code state) d!
-                                , &unit
-                        , None
+                          button $ {} (:class-name css/button) (:inner-text |Run)
+                            :on-click $ fn (e d!)
+                              fn-type $ Fn respo.schema/RespoEvent
+                                Fn HostOp $ -> Unit
+                                -> Unit
+                                :async
+                              let
+                                  *text $ ref |
+                                  emit! $ wire-dispatch d!
+                                match
+                                  try-js $ calcit.js/js-await $ call-genai-msg! :gemini (:query state)
+                                    patch-dispatch (assoc state :code |) emit!
+                                    , *text
+                                  (:ok _) &unit
+                                  (:err e)
+                                    let
+                                        send-patch! $ patch-dispatch state emit!
+                                      send-patch! $ {}
+                                        :answer $ str @*text &newline &newline $ str "|Failed to load: " e
+                                        :loading? false
+                                        :done? true
+                              , &unit
+                  if loading?
+                    Some $ pre $ {}
+                      :class-name $ str-spaced css/font-code! style-codebox
+                      :inner-text $ :answer state
+                    if
+                      not $ blank? $ :code state
+                      Some $ div
+                        {} $ :class-name css/column
+                        comp-cirru-snippet (:code state)
+                          Some $ respo-ui.schema/PresentationOptions :class-name (Some style-snippet) :style None
+                        space-y 8
+                        div
+                          {} $ :class-name css/row-parted
+                          span $ {}
+                          button $ {} (:class-name css/button) (:inner-text |Accept)
+                            :on-click $ fn (e d!)
+                              fn-type $ Fn respo.schema/RespoEvent
+                                Fn HostOp $ -> Unit
+                                -> Unit
+                              on-submit (:code state) d!
+                              , &unit
+                      , None
               assert-type (GenCodePluginData :plugin render-node cursor state) GenCodePluginData
           :examples $ []
           :schema $ quote $ Fn StatesInput
@@ -616,11 +608,8 @@
             render-app!
             reset! *mounted? true
             listen-devtools! |k on-control!
-            browser/add-event-listener! |beforeunload $ fn (event)
-              fn-type $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
-              persist-storage!
+            browser/add-event-listener! |beforeunload $ fn (event) (persist-storage!)
             browser/add-event-listener! |visibilitychange $ fn (event)
-              fn-type $ Fn browser/EventHost (-> Unit) (:features :js-ffi)
               match (browser/visibility-state)
                 (:hidden) (persist-storage!)
                 _ &unit
@@ -630,7 +619,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :erased-cache :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def mount-target
-            .unwrap $ dom/query-selector |.app
+            match (dom/query-selector |.app)
+              (:some target) target
+              (:none) (raise "|Mount target .app not found")
           :examples $ []
           :schema $ quote respo.dom/DomElement
         'on-control! $ %{} 'CodeEntry (:doc |)
@@ -864,52 +855,13 @@
           :schema $ quote $ Fn GenCodeOp (-> GenCodeWireOp)
         'read-draft $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-draft (raw)
-            if (map? raw) (decode-map-as raw GenCodeState)
-              struct-match raw (GenCodeState checked checked)
-                _ _other $ decode-map-as raw GenCodeState
+            match (try-struct->map raw)
+              (:some _fields)
+                struct-match raw (GenCodeState checked checked)
+                  _ _other $ decode-map-as raw GenCodeState
+              (:none) (decode-map-as raw GenCodeState)
           :examples $ []
           :schema $ quote $ Fn Input (-> GenCodeState) (:generics Input) (:open :decode)
-        'read-open-field-or $ %{} 'CodeEntry
-          :doc "|Read an open Map/Struct field; missing and nil values use the fallback, while false and Option payloads remain unchanged."
-          :code $ quote $ defn read-open-field-or (value field fallback)
-            let
-                fields $ match (try-struct->map value)
-                  (:some m) m
-                  (:none)
-                    decode-map-as value $ Map Tag Dynamic
-              match (get fields field)
-                (:some found)
-                  if (nil? found) (decode-map-as fallback Dynamic) found
-                (:none) fallback
-          :examples $ []
-          :schema $ quote $ Fn Raw Tag Fallback (-> Dynamic) (:generics Raw Fallback) (:features :js-ffi) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |present-and-missing-store)
-            :code $ quote $ let
-                expected store
-                present $ assert-type
-                  read-open-field-or
-                    {} $ :store expected
-                    , :store expected
-                  , 'gen-code.types/StoreData
-                missing $ assert-type
-                  read-open-field-or ({}) :store expected
-                  , 'gen-code.types/StoreData
-              assert= expected present
-              assert= expected missing
-              assert= false $ read-open-field-or
-                {} $ :data false
-                , :data |fallback
-              assert= |fallback $ read-open-field-or
-                {} $ :data $ EdnValue :nil
-                , :data |fallback
-              assert= (Some false)
-                read-open-field-or
-                  {} $ :data $ Some false
-                  , :data |fallback
-              assert= None $ read-open-field-or
-                {} $ :data None
-                , :data |fallback
-              , &unit
         'store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def store
             gen-code.types/StoreData :states $ {}
@@ -935,22 +887,25 @@
                   gen-code.types/StoreData checked $ Some checked
                   _ _other $ match (get fields :states)
                     (:some states)
-                      if (map? states)
-                        Some $ gen-code.types/StoreData :states $ to-states states
-                        , None
+                      match
+                        try-decode-map-as states $ Map Dynamic Dynamic
+                        (:ok states-map)
+                          Some $ gen-code.types/StoreData :states $ to-states states-map
+                        (:err _msg) None
                     (:none) None
               (:none)
-                if (map? data)
-                  match
-                    get
-                      decode-map-as data $ quote Map
-                      , :states
-                    (:some states)
-                      if (map? states)
-                        Some $ gen-code.types/StoreData :states $ to-states states
-                        , None
-                    (:none) None
-                  , None
+                match
+                  try-decode-map-as data $ Map Dynamic Dynamic
+                  (:ok data-map)
+                    match (get data-map :states)
+                      (:some states)
+                        match
+                          try-decode-map-as states $ Map Dynamic Dynamic
+                          (:ok states-map)
+                            Some $ gen-code.types/StoreData :states $ to-states states-map
+                          (:err _msg) None
+                      (:none) None
+                  (:err _msg) None
           :examples $ []
           :schema $ quote $ Fn Input
             -> $ Option gen-code.types/StoreData
