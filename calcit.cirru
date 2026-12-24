@@ -3,9 +3,9 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |gen-code
   :entries $ {} $ :default
-    {} (:init-fn 'gen-code.main/main!) (:mode :js) (:reload-fn 'gen-code.main/reload!) (:target :browser)
+    {} (:init-fn 'gen-code.main/main!) (:reload-fn 'gen-code.main/reload!) (:target :browser)
       :feature-policy $ {} $ :js-ffi :allow
-      :modules $ [] |respo.calcit/ |respo-ui.calcit/ |reel.calcit/ |js-ffi/
+      :modules $ [] |reel.calcit/
       :type-slots $ {} $ :dispatch-op 'gen-code.schema/GenCodeOp
   :files $ {}
     'gen-code.comp.container $ %{} 'FileEntry
