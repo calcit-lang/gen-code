@@ -748,18 +748,6 @@
             :generics Input
             :open :decode
           :tests $ []
-            %{} 'TestEntry (:name |keeps-nominal-and-legacy-draft-operations)
-              :code $ quote $ let
-                  draft $ GenCodeState :query |draft :answer | :code | :loading? false :done? false
-                  fields $ {} (:query |draft) (:loading? false)
-                assert=
-                  Some $ GenCodeOp :states ([] :draft) draft
-                  decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :states ([] :draft) draft
-                assert=
-                  Some $ GenCodeOp :states ([] :draft) fields
-                  decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :states ([] :draft) fields
-                assert= None $ decode-gen-code-op $ ForeignWireOp :states ([] :draft)
-                  {} $ :query 7
             %{} 'TestEntry (:name |decodes-hydration)
               :code $ quote $ assert=
                 Some $ GenCodeOp :hydrate-storage store
@@ -770,6 +758,20 @@
             %{} 'TestEntry (:name |rejects-invalid-hydration)
               :code $ quote $ assert= None
                 decode-gen-code-op $ ForeignWireOp :hydrate-storage $ {}
+            %{} 'TestEntry (:name |keeps-nominal-and-legacy-draft-operations)
+              :code $ quote $ let
+                  draft $ GenCodeState :query |draft :answer | :code | :loading? false :done? false
+                  fields $ decode-map-as
+                    {} (:query |draft) (:loading? false)
+                    Map Tag GenCodeFieldValue
+                assert=
+                  Some $ GenCodeOp :states ([] :draft) draft
+                  decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :states ([] :draft) draft
+                assert=
+                  Some $ GenCodeOp :states ([] :draft) fields
+                  decode-gen-code-op $ plugin-op-to-wire $ GenCodeOp :states ([] :draft) fields
+                assert= None $ decode-gen-code-op $ ForeignWireOp :states ([] :draft)
+                  {} $ :query 7
         'normalize-store-data $ %{} 'CodeEntry
           :code $ quote $ defn normalize-store-data (data)
             .unwrap-or (try-normalize-store-data data) store
